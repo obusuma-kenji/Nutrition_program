@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>インタラクティブ栄養学エクスプローラー</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Chosen Palette: Calm Harmony (Background: stone-100, Primary Text: slate-800, Accent: teal-600) -->
+    <!-- Application Structure Plan: Thematic hub/dashboard with top-level navigation (Foundations, Life Stages, Diseases, Practical Tools). This non-linear structure allows users to directly access their area of interest, which is more user-friendly for a dense, reference-style report than a linear scroll. Interactions focus on comparing data (charts) and revealing details on demand (accordions/cards), making complex information digestible. -->
+    <!-- Visualization & Content Choices: Key concepts (Leucine Trigger, Bone Trinity) are presented as cards for focused learning. Quantitative data (nutrient targets, food comparisons) are visualized using Chart.js bar and radar charts for intuitive comparison. Complex, staged information (like Diabetic Nephropathy) uses an accordion structure to prevent information overload. Diagrams for nutrient synergy (e.g., Iron absorption) are built with HTML/Tailwind to avoid SVG/image dependencies, ensuring a self-contained application. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f5f5f4; /* stone-100 */
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 50vh;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .nav-button {
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 1px solid transparent;
+        }
+        .nav-button.active {
+            background-color: #0d9488; /* teal-600 */
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .nav-button:not(.active) {
+            background-color: white;
+            color: #334155; /* slate-700 */
+            border-color: #e5e7eb; /* gray-200 */
+        }
+        .nav-button:not(.active):hover {
+            background-color: #f8fafc; /* slate-50 */
+            border-color: #d1d5db; /* gray-300 */
+        }
+        .content-section {
+            display: none;
+        }
+        .content-section.active {
+            display: block;
+        }
+        .accordion-header {
+            cursor: pointer;
+        }
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-teal-700">インタラクティブ栄養学エクスプローラー</h1>
+            <p class="mt-2 text-slate-600">最新の栄養生化学に基づき、年齢や病態に応じた食事戦略を探る</p>
+        </header>
+
+        <nav id="main-nav" class="flex flex-wrap justify-center gap-3 md:gap-4 mb-8">
+            <button class="nav-button active" data-target="foundations">栄養学の基礎</button>
+            <button class="nav-button" data-target="lifespan">ライフステージ戦略</button>
+            <button class="nav-button" data-target="diseases">疾患別プログラム</button>
+            <button class="nav-button" data-target="tools">実践ツール</button>
+        </nav>
+
+        <main id="main-content">
+            
+            <section id="foundations" class="content-section active space-y-8">
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h2 class="text-2xl font-bold text-teal-700 mb-4">栄養学の基礎</h2>
+                    <p class="text-slate-600">栄養素は単なるエネルギー源や体の材料ではありません。細胞に指令を出す「シグナル分子」として働き、代謝や成長をコントロールしています。ここでは、その根幹をなす重要な概念を探ります。</p>
+                </div>
+                
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <h3 class="text-xl font-bold mb-3">タンパク質：ロイシントリガー仮説</h3>
+                        <p class="text-slate-600 mb-4">筋タンパク質合成のスイッチを入れるのは、必須アミノ酸の中でも特に「ロイシン」です。摂取するタンパク質の「量」だけでなく、ロイシンを豊富に含む「質」が、筋肉の成長を左右します。高齢者ではこのスイッチが鈍くなるため（同化抵抗性）、1食あたり20-30gの高品質なタンパク質摂取が重要になります。</p>
+                        <div class="chart-container h-64">
+                            <canvas id="leucineChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <h3 class="text-xl font-bold mb-3">骨の健康：カルシウム・ビタミンD・Kの三位一体</h3>
+                        <p class="text-slate-600 mb-4">骨の健康は、これら3つの栄養素の連携プレーによって支えられています。単一の栄養素だけを補っても効果は限定的です。</p>
+                        <div class="space-y-4 text-slate-700">
+                            <div class="flex items-center gap-2">
+                                <span class="flex-shrink-0 bg-teal-100 text-teal-700 font-bold rounded-full h-8 w-8 flex items-center justify-center">D</span>
+                                <p><strong>ビタミンD</strong>が腸からのカルシウム吸収を促進します。</p>
+                            </div>
+                            <div class="pl-4">↓</div>
+                            <div class="flex items-center gap-2">
+                                <span class="flex-shrink-0 bg-sky-100 text-sky-700 font-bold rounded-full h-8 w-8 flex items-center justify-center">Ca</span>
+                                <p>吸収された<strong>カルシウム</strong>が血中を巡ります。</p>
+                            </div>
+                            <div class="pl-4">↓</div>
+                            <div class="flex items-center gap-2">
+                                <span class="flex-shrink-0 bg-emerald-100 text-emerald-700 font-bold rounded-full h-8 w-8 flex items-center justify-center">K</span>
+                                <p><strong>ビタミンK</strong>が、カルシウムを骨に沈着させるタンパク質を活性化させます。</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <h3 class="text-xl font-bold mb-3">鉄の吸収：食べ合わせの科学</h3>
+                        <p class="text-slate-600 mb-4">鉄分の吸収率は、食品の由来と組み合わせで大きく変わります。特に植物性の非ヘム鉄は工夫が重要です。</p>
+                        <div class="space-y-4">
+                            <div>
+                                <h4 class="font-semibold text-green-600">吸収を助ける味方 (促進因子)</h4>
+                                <ul class="list-disc list-inside text-slate-600">
+                                    <li><strong>ビタミンC:</strong> 赤ピーマン、レモン汁など</li>
+                                    <li><strong>動物性タンパク質:</strong> 肉、魚</li>
+                                </ul>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-red-600">吸収を邪魔する敵 (阻害因子)</h4>
+                                <ul class="list-disc list-inside text-slate-600">
+                                    <li><strong>タンニン:</strong> 緑茶、コーヒー</li>
+                                    <li><strong>フィチン酸:</strong> 玄米、全粒穀物</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="lifespan" class="content-section space-y-8">
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h2 class="text-2xl font-bold text-teal-700 mb-4">ライフステージ戦略：健やかな加齢のために</h2>
+                    <p class="text-slate-600">加齢に伴い顕在化するサルコペニア（筋肉減少）、骨粗鬆症、認知機能の低下は、生活の質を大きく左右します。これらの課題に対し、栄養学的なアプローチで立ち向かう戦略を探ります。</p>
+                </div>
+
+                <div class="grid md:grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <h3 class="text-xl font-bold mb-3">サルコペニア・フレイル対策</h3>
+                        <p class="text-slate-600 mb-4">筋肉量の減少に対抗するには、タンパク質の「量」「質」「タイミング」が鍵です。特に朝食でのタンパク質摂取を意識し、1日の筋タンパク質合成を最大化することが重要です。</p>
+                        <div class="bg-teal-50 border-l-4 border-teal-500 text-teal-800 p-4 rounded-r-lg mb-4">
+                            <h4 class="font-bold">栄養目標</h4>
+                            <ul class="list-disc list-inside">
+                                <li><strong>タンパク質:</strong> 1.2～1.5 g/kg体重/日</li>
+                                <li><strong>ロイシン:</strong> 1食あたり3.0g以上を目指す</li>
+                                <li><strong>エネルギー:</strong> 30～35 kcal/kg体重/日</li>
+                            </ul>
+                        </div>
+                        <p class="text-slate-600"><strong>実践のヒント:</strong> 3食均等にタンパク質を摂ることを意識しましょう。特に不足しがちな朝食に卵やヨーグルト、鮭などを加えるのが効果的です。</p>
+                    </div>
+                    
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <h3 class="text-xl font-bold mb-3">骨粗鬆症と認知機能</h3>
+                        <p class="text-slate-600 mb-4">骨の健康と脳の機能は、密接に関連しています。骨を支える栄養素と、脳を保護する栄養素を同時に摂取できる食事パターンが理想です。</p>
+                        <div class="bg-sky-50 border-l-4 border-sky-500 text-sky-800 p-4 rounded-r-lg mb-4">
+                            <h4 class="font-bold">統合的栄養戦略</h4>
+                             <ul class="list-disc list-inside">
+                                <li><strong>骨のために:</strong> カルシウム (700-800mg), ビタミンD (10-20µg), ビタミンK (250-300µg)</li>
+                                <li><strong>脳のために:</strong> EPA・DHA (青魚から週2回以上), 抗酸化物質 (野菜・果物)</li>
+                             </ul>
+                        </div>
+                        <p class="text-slate-600"><strong>食事例:</strong> 鮭の塩焼き、小松菜のおひたし、納豆、豆腐の味噌汁といった和定食は、これらの栄養素を効率的に摂取できる優れた組み合わせです。</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="diseases" class="content-section space-y-8">
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h2 class="text-2xl font-bold text-teal-700 mb-4">疾患別栄養プログラム</h2>
+                    <p class="text-slate-600">慢性疾患の管理において、栄養療法は薬物療法と並ぶ治療の柱です。ここでは、代表的な疾患に対するエビデンスに基づいた食事プロトコルを解説します。</p>
+                </div>
+
+                <div class="space-y-6">
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="accordion-header bg-white p-4 flex justify-between items-center border-b">
+                            <h3 class="text-xl font-bold">糖尿病と糖尿病性腎症</h3>
+                            <span class="transform transition-transform duration-300">▼</span>
+                        </div>
+                        <div class="accordion-content p-6 bg-slate-50">
+                            <p class="mb-4">糖尿病性腎症の食事療法は、病期に応じて段階的に強化します。重要なのは、タンパク質を制限しつつ、十分なエネルギーを確保することです。</p>
+                            <div class="space-y-3">
+                                <div class="p-3 bg-green-100 rounded-lg"><strong>ステージ1-2期:</strong> 厳格な血糖コントロールが最優先。タンパク質の過剰摂取を避け、食塩は6g/日未満に。</div>
+                                <div class="p-3 bg-yellow-100 rounded-lg"><strong>ステージ3期:</strong> タンパク質制限を開始 (0.8-1.0g/kg)。食塩制限も強化。</div>
+                                <div class="p-3 bg-orange-100 rounded-lg"><strong>ステージ4期:</strong> より厳格なタンパク質制限 (0.6-0.8g/kg)。カリウム制限も考慮。</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="accordion-header bg-white p-4 flex justify-between items-center border-b">
+                            <h3 class="text-xl font-bold">心血管疾患（高血圧・脂質異常症）</h3>
+                            <span class="transform transition-transform duration-300">▼</span>
+                        </div>
+                        <div class="accordion-content p-6 bg-slate-50">
+                            <p class="mb-4">個別の栄養素制限より、食事パターン全体を見直すアプローチが有効です。「DASH食」や「地中海食」がその代表例です。</p>
+                            <div class="grid md:grid-cols-2 gap-4">
+                                <div class="p-4 bg-blue-100 rounded-lg">
+                                    <h4 class="font-bold">DASH食のポイント</h4>
+                                    <ul class="list-disc list-inside">
+                                        <li>野菜、果物、低脂肪乳製品を豊富に</li>
+                                        <li>カリウム、マグネシウム、カルシウムを摂取</li>
+                                        <li>食塩は6g/日未満に</li>
+                                    </ul>
+                                </div>
+                                <div class="p-4 bg-lime-100 rounded-lg">
+                                    <h4 class="font-bold">地中海食のポイント</h4>
+                                    <ul class="list-disc list-inside">
+                                        <li>オリーブオイル、魚、ナッツ、豆類が中心</li>
+                                        <li>良質な脂質（一価不飽和、n-3系）を摂取</li>
+                                        <li>赤身肉は控えめに</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="accordion-header bg-white p-4 flex justify-between items-center border-b">
+                            <h3 class="text-xl font-bold">がん悪液質</h3>
+                            <span class="transform transition-transform duration-300">▼</span>
+                        </div>
+                        <div class="accordion-content p-6 bg-slate-50">
+                            <p class="mb-4">がん悪液質は単なる食欲不振ではなく、炎症による複雑な代謝異常です。この代謝を調節する栄養素として、n-3系脂肪酸のEPAが注目されています。</p>
+                             <div class="bg-rose-50 border-l-4 border-rose-500 text-rose-800 p-4 rounded-r-lg">
+                                <h4 class="font-bold">栄養目標</h4>
+                                <ul class="list-disc list-inside">
+                                    <li><strong>EPA:</strong> 約2g/日を目安に摂取し、炎症を抑制</li>
+                                    <li><strong>高タンパク・高エネルギー:</strong> 少量で効率よく栄養補給</li>
+                                    <li><strong>工夫:</strong> 味覚障害や口内炎に配慮し、のどごしの良い食事を</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tools" class="content-section space-y-8">
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h2 class="text-2xl font-bold text-teal-700 mb-4">実践ツール：食品栄養素チェッカー</h2>
+                    <p class="text-slate-600 mb-4">主要な治療食品に含まれる栄養素をインタラクティブに確認できます。下のドロップダウンで注目する栄養素を選択すると、関連する食品がグラフでハイライトされます。</p>
+                    
+                    <div class="mb-6">
+                        <label for="nutrient-selector" class="block text-sm font-medium text-slate-700 mb-1">注目する栄養素を選択:</label>
+                        <select id="nutrient-selector" class="w-full md:w-1/2 p-2 border border-gray-300 rounded-md shadow-sm focus:ring-teal-500 focus:border-teal-500">
+                            <option value="protein">タンパク質</option>
+                            <option value="leucine">ロイシン</option>
+                            <option value="calcium">カルシウム</option>
+                            <option value="vitaminD">ビタミンD</option>
+                            <option value="vitaminK">ビタミンK</option>
+                            <option value="iron">鉄</option>
+                            <option value="epa_dha">EPA+DHA</option>
+                        </select>
+                    </div>
+
+                    <div class="chart-container h-96 md:h-[500px]">
+                        <canvas id="foodNutrientChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script>
+        const foodData = {
+            labels: ["鶏むね肉", "さけ", "牛肉(もも)", "全卵(2個)", "牛乳", "ヨーグルト", "木綿豆腐", "納豆", "ブロッコリー", "小松菜"],
+            datasets: [
+                { key: 'protein', label: 'タンパク質 (g)', data: [23.3, 22.3, 19.5, 12.2, 3.3, 3.6, 7.0, 16.5, 5.4, 1.5], backgroundColor: '#0d9488' },
+                { key: 'leucine', label: 'ロイシン (mg)', data: [2400, 1800, 1500, 1100, 330, 360, 560, 1300, 0, 0], backgroundColor: '#059669' },
+                { key: 'calcium', label: 'カルシウム (mg)', data: [4, 14, 4, 49, 110, 120, 93, 91, 50, 170], backgroundColor: '#0ea5e9' },
+                { key: 'vitaminD', label: 'ビタミンD (µg)', data: [0.1, 32.0, 0.3, 3.8, 0.3, 0.1, 0, 0, 0, 0], backgroundColor: '#f59e0b' },
+                { key: 'vitaminK', label: 'ビタミンK (µg)', data: [2, 0, 2, 11, 1, 2, 8, 870, 210, 320], backgroundColor: '#84cc16' },
+                { key: 'iron', label: '鉄 (mg)', data: [0.3, 0.5, 2.5, 1.6, 0, 0, 1.5, 3.3, 1.3, 2.8], backgroundColor: '#ef4444' },
+                { key: 'epa_dha', label: 'EPA+DHA (mg)', data: [20, 700, 10, 180, 1, 2, 60, 0, 0, 0], backgroundColor: '#3b82f6' },
+            ]
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const nav = document.getElementById('main-nav');
+            const content = document.getElementById('main-content');
+            const sections = content.querySelectorAll('.content-section');
+            const buttons = nav.querySelectorAll('.nav-button');
+
+            let leucineChartInstance, foodNutrientChartInstance;
+
+            function switchTab(targetId) {
+                sections.forEach(section => {
+                    section.classList.toggle('active', section.id === targetId);
+                });
+                buttons.forEach(button => {
+                    button.classList.toggle('active', button.dataset.target === targetId);
+                });
+
+                if (targetId === 'foundations' && !leucineChartInstance) {
+                    renderLeucineChart();
+                }
+                if (targetId === 'tools' && !foodNutrientChartInstance) {
+                    foodNutrientChartInstance = renderFoodNutrientChart('protein');
+                }
+            }
+
+            nav.addEventListener('click', (e) => {
+                if (e.target.matches('.nav-button')) {
+                    switchTab(e.target.dataset.target);
+                }
+            });
+
+            const accordions = document.querySelectorAll('.accordion-header');
+            accordions.forEach(accordion => {
+                accordion.addEventListener('click', () => {
+                    const content = accordion.nextElementSibling;
+                    const icon = accordion.querySelector('span');
+                    if (content.style.maxHeight) {
+                        content.style.maxHeight = null;
+                        icon.style.transform = 'rotate(0deg)';
+                    } else {
+                        content.style.maxHeight = content.scrollHeight + "px";
+                        icon.style.transform = 'rotate(180deg)';
+                    }
+                });
+            });
+
+            function renderLeucineChart() {
+                const ctx = document.getElementById('leucineChart').getContext('2d');
+                leucineChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['鶏むね肉', '牛肉(もも)', 'ホエイプロテイン'],
+                        datasets: [{
+                            label: 'ロイシン含有量 (mg/100g)',
+                            data: [2400, 1500, 11000],
+                            backgroundColor: ['#0d9488', '#15803d', '#166534'],
+                            borderColor: 'white',
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        indexAxis: 'y',
+                        plugins: {
+                            legend: { display: false },
+                            title: { display: true, text: '食品別ロイシン含有量比較' }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true
+                            }
+                        }
+                    }
+                });
+            }
+
+            function renderFoodNutrientChart(nutrientKey) {
+                const ctx = document.getElementById('foodNutrientChart').getContext('2d');
+                const selectedDataset = foodData.datasets.find(d => d.key === nutrientKey);
+                
+                const chartData = {
+                    labels: foodData.labels,
+                    datasets: [{
+                        label: selectedDataset.label,
+                        data: selectedDataset.data,
+                        backgroundColor: foodData.labels.map(() => '#d1d5db'),
+                        borderColor: 'white',
+                        borderWidth: 1
+                    }]
+                };
+
+                const maxVal = Math.max(...selectedDataset.data);
+                chartData.datasets[0].backgroundColor = selectedDataset.data.map(d => d === maxVal ? selectedDataset.backgroundColor : '#d1d5db');
+                
+                if (foodNutrientChartInstance) {
+                    foodNutrientChartInstance.data = chartData;
+                    foodNutrientChartInstance.options.plugins.title.text = `${selectedDataset.label} 含有量比較`;
+                    foodNutrientChartInstance.update();
+                    return foodNutrientChartInstance;
+                }
+                
+                return new Chart(ctx, {
+                    type: 'bar',
+                    data: chartData,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        indexAxis: 'y',
+                        plugins: {
+                            legend: { display: false },
+                            title: { display: true, text: `${selectedDataset.label} 含有量比較`, font: { size: 16 } },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.dataset.label || '';
+                                        if (label) {
+                                            label += ': ';
+                                        }
+                                        if (context.parsed.x !== null) {
+                                            label += context.parsed.x;
+                                        }
+                                        return label;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                ticks: {
+                                    callback: function(value, index, values) {
+                                        if (value >= 1000) return value / 1000 + 'k';
+                                        return value;
+                                    }
+                                }
+                            },
+                            y: {
+                                ticks: {
+                                    font: { size: 10 }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            const nutrientSelector = document.getElementById('nutrient-selector');
+            nutrientSelector.addEventListener('change', (e) => {
+                if(foodNutrientChartInstance) {
+                    renderFoodNutrientChart(e.target.value);
+                }
+            });
+
+            switchTab('foundations');
+        });
+    </script>
+</body>
+</html>
